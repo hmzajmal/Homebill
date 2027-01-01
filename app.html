@@ -132,6 +132,7 @@ label { font-weight: 500; }
 .code input { width: 100%; max-width: 210px; font-size: 18px; letter-spacing: .08em; text-transform: uppercase; }
 .end { display: flex; justify-content: flex-end; gap: 8px; }
 .code .end { flex-direction: row-reverse; }   /* next to the box you type in */
+.pair { display: flex; flex-wrap: wrap; gap: 16px; } .pair .field { flex: 0 1 210px; } .sums input { text-transform: none; letter-spacing: 0; }
 .rename { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 /* While renaming, only the amount stays. The rest keeps its space, so nothing jumps. */
 .card:has(.rename) :is(.grip, .when, .actions, .sum .due) { visibility: hidden; } .card:has(.rename) .code { display: none; }
@@ -171,14 +172,14 @@ fieldset { min-width: 0; padding: 0; border: 0; display: grid; grid-template-col
 .adding { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(320px, 1fr) minmax(0, 1.15fr); }
 #addDialog .billBar { position: absolute; z-index: 1; inset: 0 0 auto; }
 #addForm { width: calc(100% - 48px); max-width: 376px; margin: auto; padding: 72px 24px 24px; gap: 24px; box-sizing: content-box; }
-#addSave { width: 100%; }
+#addSave { width: 100%; height: 52px; border-radius: 16px; }
 #addCode { width: calc(100% - 48px); max-width: 376px; margin: auto; padding: 72px 24px 24px; box-sizing: content-box; }
 #addCode .code { gap: 24px; padding: 0; border: 0; }
 #addCode .picture { flex-wrap: nowrap; } #addCode .picture img { height: 60px; min-width: 0; object-fit: contain; } #addCode .code input { max-width: none; } #addCode .end .brand { flex: 1; }
 #addCode h3 { margin-bottom: 4px; font-size: 20px; line-height: 28px; font-weight: 500; }
-.numberRow { display: flex; gap: 8px; } .numberRow input[type=text] { flex: 1; }
-.letters { flex: none; display: flex; gap: 2px; height: 44px; padding: 3px; border: 1px solid var(--input); border-radius: 14px; background: var(--surface); }
-.letters label { display: grid; place-items: center; width: 42px; border-radius: 10px; color: var(--muted-foreground); cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease); }
+.numberRow { display: flex; gap: 8px; } .numberRow input[type=text] { flex: 1; height: 56px; padding: 0 18px; font-size: 20px; border-radius: 16px; }
+.letters { flex: none; display: flex; gap: 2px; height: 56px; padding: 4px; border: 1px solid var(--input); border-radius: 16px; background: var(--surface); }
+.letters label { display: grid; place-items: center; width: 44px; border-radius: 12px; font-size: 18px; color: var(--muted-foreground); cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease); }
 .letters label:hover { color: var(--foreground); }
 .letters label:has(:checked) { color: var(--foreground); background: var(--surface-button); box-shadow: var(--bevel); }
 .letters label:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 1px; }
@@ -200,7 +201,7 @@ fieldset { min-width: 0; padding: 0; border: 0; display: grid; grid-template-col
   .body { gap: 14px; } .money { flex-basis: 100%; } .when { margin-bottom: 0; }
   .menu { top: 58px; right: 8px; }
   .actions { width: 100%; } .actions > *, .actions button.quiet { flex: 1 1 0; height: 44px; } .actions .quiet { padding: 0; }
-  .code input { max-width: none; } .code .end { flex-direction: row; } .code .end > * { flex: 1; }
+  .code input { max-width: none; } .pair .field { flex: 1 1 100%; } .code .end { flex-direction: row; } .code .end > * { flex: 1; }
   .billBar { padding: 10px 12px 10px 16px; }
   .card:has(.rename) .actions { display: none; }
   .rename { flex-wrap: wrap; } .rename input { flex-basis: 100%; }
@@ -257,6 +258,9 @@ fieldset { min-width: 0; padding: 0; border: 0; display: grid; grid-template-col
   <div class="sr" id="say" role="status"></div>
 </main>
 <script>
+// On the web there is no Mac program behind the page: web.js keeps the bills in this browser, and LESCO's bills open on LESCO's own site.
+const WEB = !["localhost", "127.0.0.1"].includes(location.hostname), web = WEB && import("/web.js");
+if (WEB) document.title = "Homebill";
 const KIND = { lesco: "LESCO", sngpl: "Sui Northern" };
 const MONTHS = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
 const ICONS = {  // Lucide
@@ -301,6 +305,7 @@ function iconButton(id, name, word, label, onclick) {
   return b;
 }
 async function api(path, body) {
+  if (WEB) return (await web).api(path, body);
   let res;
   try {
     res = await fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -336,7 +341,8 @@ const known = m => m.bill.amount !== undefined;
 const isPaid = m => m.bill.paid || /^paid$/i.test(m.bill.status || "");
 const overdue = m => !isPaid(m) && daysLeft(m.bill) < 0 && daysLeft(m.bill) !== null;
 const unpaid = list => list.filter(m => !isPaid(m)).reduce((t, m) => t + Math.round(number(payable(m))), 0);
-const payable = m => overdue(m) ? m.bill.late : m.bill.amount;
+const payable = m => overdue(m) && m.bill.late || m.bill.amount;
+const outside = m => WEB && m.provider === "lesco";          // opens on LESCO's site, and the amount is typed in
 
 function latestMonth() {
   return meters.map(m => monthOf(m.bill.month)).filter(Boolean).sort((a, b) => b - a)[0];
@@ -346,7 +352,7 @@ function dueLabel(m) {                       // the one place a card shows its d
   return d && [`Due ${date(d)}`, isPaid(m) ? "" : overdue(m) ? "destructive" : daysLeft(m.bill) <= 7 ? "warning" : ""];
 }
 function newBillLikely(m) {                  // gas only: Sui Northern says nothing without a code, LESCO updates by itself
-  if (m.provider !== "sngpl" || !m.bill.file) return false;
+  if (outside(m) ? !known(m) : m.provider !== "sngpl" || !m.bill.file) return false;
   const due = day(m.bill.due), mine = monthOf(m.bill.month), latest = latestMonth();
   if (!due || (mine && latest > mine)) return true;
   return new Date() >= new Date(due.getFullYear(), due.getMonth(), due.getDate() + 17);   // bills come monthly, two weeks before they are due
@@ -359,9 +365,9 @@ function note(m) {                           // one quiet line, only when it add
   if (!known(m)) {
     if (m.loading) return ["", "note"];
     if (b.file) return ["View the bill to see the amount.", "note"];
-    return [m.provider === "sngpl" ? "Sui Northern asks for a code to show the bill." : "LESCO didn't send this bill. Open the three dots, then Refresh, to try again.", "note"];
+    return [outside(m) ? "View the bill on LESCO's site, then add its amount here." : m.provider === "sngpl" ? "Sui Northern asks for a code to show the bill." : "LESCO didn't send this bill. Open the three dots, then Refresh, to try again.", "note"];
   }
-  if (overdue(m)) parts.push("late charge included");        // these two finish the sentence "Due 7 January, …"
+  if (overdue(m) && b.late) parts.push("late charge included");        // these two finish the sentence "Due 7 January, …"
   else if (day(b.due) && b.late) parts.push(`then ${rupees(b.late)}`);
   const joined = parts.length > 0;
   if (mine && latest && +mine !== +latest) parts.push(`${monthName(mine)} bill`);
@@ -384,6 +390,33 @@ function codeForm(m) {
       el("button", { className: "brand", disabled: !!m.busy, textContent: m.busy ? "Checking…" : m.openAfter || m.provider === "sngpl" ? "View bill" : "Get due date" })));
   form.onsubmit = e => { e.preventDefault(); sendCode(m); };
   return form;
+}
+function amountForm(m) {                     // typed in from LESCO's page
+  const t = m.sum, amount = el("input", { id: "amount-" + m.id, value: t.amount, inputMode: "decimal", autocomplete: "off", placeholder: "Like 3,407", oninput: () => t.amount = amount.value });
+  const due = el("input", { id: "due-" + m.id, type: "date", value: t.due, oninput: () => t.due = due.value });
+  const form = el("form", { className: "code sums", noValidate: true },
+    el("div", { className: "pair" },
+      el("div", { className: "field" }, el("label", { htmlFor: amount.id, textContent: "Amount in rupees" }), amount),
+      el("div", { className: "field" }, el("label", { htmlFor: due.id, textContent: "Due date" }), due)),
+    t.error && el("p", { className: "error", role: "alert", textContent: t.error }),
+    el("div", { className: "end" },
+      el("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: () => { m.sum = null; draw(m); } }),
+      el("button", { className: "brand", textContent: "Save" })));
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const rs = Number(t.amount.replace(/rs\.?|[,\s]/gi, "")), ok = t.amount.trim() && rs >= 0 && rs < 1e8;
+    t.error = !ok ? "Type the amount from the bill, like 3,407." : !t.due ? "Choose the due date from the bill." : "";
+    if (t.error) { draw(m); $((ok ? "due-" : "amount-") + m.id).focus(); return; }
+    try { m.bill = await api("/api/amount", { meter: m.id, amount: rs, due: t.due }); m.error = null; $("say").textContent = "Amount saved"; }
+    catch (err) { m.error = "Couldn't save that: " + err.message; }
+    m.sum = null; draw(m);
+  };
+  return form;
+}
+function editAmount(m, fresh) {
+  meters.filter(o => o !== m && o.sum).forEach(o => { o.sum = null; draw(o); });
+  m.sum = fresh || !known(m) ? { amount: "", due: "" } : { amount: Number(m.bill.amount).toLocaleString("en-US"), due: m.bill.due };
+  draw(m); $("amount-" + m.id).focus();
 }
 function editName(m) { m.editing = true; m.typedName = m.name; draw(m); $("name-" + m.id).select(); }
 function nameButton(m) {                     // click the name to change it
@@ -418,7 +451,8 @@ function menu(m) {
     item("trash", "Delete separator", () => removeLine(m), "error"));
   const above = meters[meters.indexOf(m) - 1];
   return el("div", { className: "menu" },
-    m.provider === "lesco" && item("refresh", "Refresh", () => refresh(m)),      // gas has nothing to refresh without a code
+    outside(m) && known(m) && item("edit", "Change amount", () => editAmount(m)),
+    !WEB && m.provider === "lesco" && item("refresh", "Refresh", () => refresh(m)),      // gas has nothing to refresh without a code
     item("copy", "Copy number", () => copy(m)),
     item("external", "Open website", () => window.open(m.site, "_blank", "noopener,noreferrer")),
     !(above && above.line) && item("line", "Add separator above", () => addLine(m)),
@@ -427,6 +461,7 @@ function menu(m) {
 }
 
 function viewBill(m) {                      // the one main button, same place on every card
+  if (outside(m)) return el("button", { id: "view-" + m.id, className: isPaid(m) ? "" : "brand", title: "Opens LESCO's website", onclick: () => window.open(m.site, "_blank", "noopener,noreferrer") }, "View bill", icon("external"));
   return el("button", { id: "view-" + m.id, className: isPaid(m) ? "" : "brand", disabled: !!m.busy, textContent: m.busy && m.openAfter ? "Getting code…" : "View bill",
     onclick: () => { if (m.bill.file) openBill(m); else { m.openAfter = true; startCode(m); } } });
 }
@@ -435,13 +470,23 @@ function openBill(m) {
   $("billTitle").textContent = [month && monthName(month), kind].filter(Boolean).join(" ");
   $("billError").textContent = "";
   $("billSave").onclick = () => saveBill(m, [month && `${monthName(month)} ${month.getFullYear()}`, kind, m.reference.replace(/\D/g, "")].filter(Boolean).join(" ") + ".pdf");
-  const frame = el("iframe", { id: "billFrame", title: "Bill", src: m.bill.file });   // a fresh frame each time
+  const frame = el("iframe", { id: "billFrame", title: "Bill", ...(!WEB && { src: m.bill.file }) });   // a fresh frame each time
+  if (WEB) {                                 // the page can't run anything, but it can be printed
+    frame.setAttribute("sandbox", "allow-same-origin allow-modals");
+    web.then(w => w.page(m.id)).then(page => { if (!page) throw 0; frame.srcdoc = page; }).catch(() => { $("billError").textContent = "This bill isn't saved any more. Close it and get it again."; m.bill.file = false; draw(m); });
+  }
   frame.dataset.width = m.provider === "lesco" ? 1120 : 860;   // how wide each company draws its bill
   $("billView").replaceChildren(frame);
   $("billDialog").showModal();
   fitBill();
 }
 async function saveBill(m, name) {
+  if (WEB) {                                 // the browser's own print window saves it as a PDF, named after the tab
+    const tab = document.title; document.title = name.replace(/\.pdf$/, "");
+    $("billFrame").contentWindow.focus(); $("billFrame").contentWindow.print();
+    setTimeout(() => document.title = tab, 1000);
+    return;
+  }
   const b = $("billSave");
   b.disabled = true; b.lastChild.textContent = "Preparing…"; $("billError").textContent = "";
   try {
@@ -501,8 +546,8 @@ function draw(m) {
   }
   const b = m.bill, gas = m.provider === "sngpl", due = known(m) && dueLabel(m), [text, cls, extra] = note(m);
   const paidSwitch = known(m) && (b.paid || !isPaid(m)) && el("button", { id: "paid-" + m.id, type: "button", className: "ghost quiet", onclick: () => markPaid(m) }, icon(b.paid ? "undo" : "check"), b.paid ? "Mark as unpaid" : "Mark as paid");
-  const askDue = !gas && known(m) && !b.due && !isPaid(m) && !m.captcha;
-  const askNew = newBillLikely(m) && !m.captcha && !m.noNew;
+  const askDue = !WEB && !gas && known(m) && !b.due && !isPaid(m) && !m.captcha;
+  const askNew = newBillLikely(m) && !m.captcha && !m.sum && !m.noNew, askAmount = outside(m) && !known(m) && !m.sum && !m.loading;
   const card = el("section", { className: `card${isPaid(m) ? " paid" : ""}` },
     meters.length > 1 && grip(m),
     el("div", { className: "head" },                                        // whose bill
@@ -518,14 +563,16 @@ function draw(m) {
         (due || askDue || askNew || text) && el("div", { className: "when" },
           due && el("div", { className: "due " + due[1] }, due[0] + (/joined/.test(cls) ? "," : "")),
           askDue && el("button", { id: "ask-" + m.id, type: "button", disabled: !!m.busy, onclick: () => { m.openAfter = false; startCode(m); } }, m.busy && !m.openAfter ? "Getting code…" : "Get due date"),
-          askNew && el("button", { id: "new-bill-" + m.id, type: "button", disabled: !!m.busy, onclick: () => { m.wantNew = true; m.openAfter = true; startCode(m); } }, icon("refresh"), "Get new bill"),
+          askNew && el("button", { id: "new-bill-" + m.id, type: "button", disabled: !!m.busy, onclick: () => { if (outside(m)) return editAmount(m, true); m.wantNew = true; m.openAfter = true; startCode(m); } }, icon(outside(m) ? "plus" : "refresh"), outside(m) ? "Add new amount" : "Get new bill"),
           text && el("p", { className: cls, textContent: text }),
           extra && el("p", { className: "note extra", textContent: extra }))),
       !m.captcha && el("div", { className: "actions" },                     // what to do
         narrow.matches && paidSwitch,
+        askAmount && el("button", { id: "sum-" + m.id, type: "button", onclick: () => editAmount(m) }, "Add amount"),
         viewBill(m))),
     m.menu && menu(m),
-    m.captcha && m !== adding && codeForm(m));
+    m.captcha && m !== adding && codeForm(m),
+    m.sum && amountForm(m));
   m.node.replaceWith(card);
   m.node = card;
   if (m === adding) drawAdding();
@@ -625,6 +672,7 @@ async function saveAdd(e) {                  // number, then code, then the bill
   catch (err) { addError(err.message); $("addSave").disabled = false; $("number").focus(); return; }
   show(m); meters.push(m); meters.forEach(draw); $("say").textContent = `${m.name} added`;
   if (m.bill.file) { $("addDialog").close(); load(m); openBill(m); return; }     // added before, so its bill is still saved
+  if (outside(m)) { $("addDialog").close(); await load(m); m.node.scrollIntoView({ block: "nearest" }); $("view-" + m.id).focus(); return; }
   adding = m; m.openAfter = true; startCode(m);
 }
 function doneAdding() {                      // the bill stays in the list, whether or not the code was typed
@@ -739,14 +787,14 @@ function inOrder() {                         // the order you dragged them into,
   return [...meters].sort((a, b) => rank(a) - rank(b));
 }
 function sortBills() {
-  if (drag || meters.some(m => m.captcha || m.busy || m.editing || m.menu)) return;
+  if (drag || meters.some(m => m.captcha || m.busy || m.editing || m.menu || m.sum)) return;
   const sorted = inOrder();
   if (sorted.every((m, i) => m === meters[i])) return;
   const focused = document.activeElement.id;
   meters = sorted; meters.forEach(m => $("list").append(m.node));
   if (focused && $(focused)) $(focused).focus();
 }
-$("billSave").append(icon("download"), el("span", { textContent: "Download" }));
+$("billSave").append(icon("download"), el("span", { textContent: WEB ? "Print or save" : "Download" }));
 $("billClose").append(icon("close"));
 $("billClose").onclick = () => $("billDialog").close();
 $("billDialog").onclose = () => { if (!$("billDialog").open) $("billView").replaceChildren(); };
@@ -863,9 +911,11 @@ document.addEventListener("click", e => {    // clicking outside closes renaming
   const inside = (m, box) => [e.target, pressed].some(t => t && m.node.contains(t) && t.closest(box));
   meters.forEach(m => {
     const name = m.editing && !inside(m, ".rename"), code = m.captcha && m !== adding && !m.busy && !m.typed && !inside(m, ".code");
+    const sum = m.sum && !m.sum.amount && !m.sum.due && !inside(m, ".sums");
     if (name) m.editing = false;
+    if (sum) m.sum = null;
     if (code) { m.captcha = null; m.openAfter = m.wantNew = false; }
-    if (name || code) draw(m);
+    if (name || code || sum) draw(m);
   });
 }, true);
 $("removeDialog").onclick = e => {
@@ -884,7 +934,7 @@ document.addEventListener("keydown", e => {
   drawHeader();
   loadAll();
 })();
-setInterval(() => fetch("/api/ping").catch(() => {}), 30000);
+if (!WEB) setInterval(() => fetch("/api/ping").catch(() => {}), 30000);
 </script>
 </body>
 </html>
