@@ -1,0 +1,890 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bills</title>
+<link rel="icon" href="data:,">
+<style>
+/* Homebill's design tokens, type scale and component styles. */
+@font-face { font-family: "Google Sans Flex"; font-weight: 400; src: url(/fonts/GoogleSansFlex-400.ttf); }
+@font-face { font-family: "Google Sans Flex"; font-weight: 500; src: url(/fonts/GoogleSansFlex-500.ttf); }
+@font-face { font-family: "Google Sans Flex"; font-weight: 600; src: url(/fonts/GoogleSansFlex-600.ttf); }
+:root {
+  color-scheme: dark;
+  /* Always dark: lime for the main button, grays tinted slightly blue, and a bright muted gray for easier reading. */
+  --background: #0d0f14; --foreground: #fff; --foreground-subtle: #d1d5dc; --muted-foreground: #b4b9c3;
+  --card: #191c23; --accent: #20242c; --surface: #11141a; --popover: #1c2028;
+  --fill-2: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --border: rgba(255,255,255,.08); --border-strong: rgba(255,255,255,.14); --input: rgba(255,255,255,.26);
+  --brand-60: #bdf03c; --brand-70: #86b81a; --brand-ink: #151a08; --ring: #d3f77a;
+  --success: #4ade80;
+  --warning: #f5a524;
+  --destructive: #f8582e;
+  --surface-button: #20242c; --surface-button-hover: #272b35;
+  --bevel: inset 0 1px 0 rgba(255,255,255,.15), 0 0 0 1px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.4);
+  /* The main button: an even face, a soft glow rising from the bottom centre, a darker bottom rim. */
+  --gradient-brand:
+    radial-gradient(28% 46% at 50% 108%, rgba(255,255,240,.75) 0%, rgba(255,255,240,0) 100%),
+    radial-gradient(70% 90% at 50% 120%, rgba(240,255,190,.6) 0%, rgba(225,255,140,.16) 50%, rgba(225,255,140,0) 80%),
+    linear-gradient(180deg, color-mix(in oklab, var(--brand-60), white 4%) 0%, var(--brand-60) 60%);
+  --elevation-brand: inset 0 1px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(245,255,210,.15), inset 0 -2px 0 color-mix(in oklab, var(--brand-60), var(--brand-70) 60%), inset 0 -8px 10px -8px rgba(90,130,10,.35), 0 0 0 1px rgba(20,28,6,.6), 0 1px 2px rgba(0,0,0,.2), 0 8px 20px -10px rgba(189,240,60,.28);
+  /* Cards: lighter at the top, a soft light rising from the bottom, a lit top edge and a thin outline. */
+  --card-hover: #232833;
+  --card-light: radial-gradient(80% 60% at 50% 100%, rgba(190,210,255,.08), transparent 70%), linear-gradient(180deg, rgba(28,32,40,.5), rgba(13,15,20,.5));
+  --card-edge: inset 0 1px 0 rgba(255,255,255,.07), inset 0 0 0 1px rgba(255,255,255,.08);
+  --ease: cubic-bezier(.2,.8,.2,1);
+}
+*, ::before, ::after { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--background); color: var(--foreground); font: 400 15px/22px "Google Sans Flex", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+main { max-width: 720px; margin: 0 auto; padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 24px; }
+svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+h1 { font-size: 15px; line-height: 22px; font-weight: 400; color: var(--muted-foreground); }
+h2 { font-size: 16px; line-height: 22px; font-weight: 500; overflow-wrap: anywhere; }
+
+/* Size does one job here: the money is large, everything else is quiet. */
+.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+#total { font-size: 44px; line-height: 52px; font-weight: 500; letter-spacing: -.015em; white-space: nowrap; }
+#total.done { color: var(--success); }
+.rs { margin-right: .22em; font-size: .6em; font-weight: 400; letter-spacing: 0; color: var(--muted-foreground); }
+.tools { display: flex; padding-bottom: 4px; }
+
+#list { display: flex; flex-direction: column; gap: 12px; }
+.card { position: relative; display: flex; flex-direction: column; gap: 16px; padding: 20px; border-radius: 20px; background: var(--card-light), var(--card); box-shadow: var(--card-edge); transition: background-color .3s var(--ease); }
+@media (hover: hover) { .card:hover { background-color: var(--card-hover); } }
+.moving .card { transition: transform .18s var(--ease); }
+.moving .card.dragging { z-index: 2; transition: box-shadow .18s var(--ease); box-shadow: 0 20px 48px rgba(0,0,0,.55), var(--card-edge); }
+.moving .card.settling { transition: transform .18s var(--ease), box-shadow .18s var(--ease); }
+.moving, .moving * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+button.grip { position: absolute; inset: 0 100% 0 auto; width: 32px; height: auto; padding: 0; border-radius: 10px; color: var(--muted-foreground); background: none; box-shadow: none; cursor: grab; touch-action: none; -webkit-touch-callout: none; }
+button.grip:hover, .dragging button.grip { color: var(--foreground); background: none; }
+button.grip:active { scale: none; }
+button.grip:focus-visible { outline-offset: -4px; }
+button.grip svg { width: 18px; height: 18px; fill: currentColor; stroke: none; }
+/* A separator between homes: its label, a line, and what that home still owes. */
+.split { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; min-height: 52px; padding: 8px 12px 0 0; }
+.split .grip { top: 8px; }
+.split:has(.rename) { padding-right: 0; } .split:has(.rename)::before { content: none; }
+.split::before { content: ""; order: 1; flex: 1; height: 1px; background: var(--border-strong); }
+.split > * { order: 2; } .split > h2, .split > .rename { order: 0; }
+.split h2 { max-width: 60%; }
+.split .owed { color: var(--foreground-subtle); white-space: nowrap; }
+.split .owed.done { color: var(--success); }
+.split .square { margin-left: -6px; }
+.split .rename { flex: 4 1 0; }
+.split > .error { order: 3; flex-basis: 100%; }
+.split .menu { top: 50px; }
+.moving .split { transition: transform .18s var(--ease); }
+.moving .split.dragging { z-index: 2; transition: none; background: var(--background); border-radius: 12px; }
+.moving .split.settling { transition: transform .18s var(--ease); }
+.head { display: flex; align-items: center; gap: 12px; min-height: 42px; }
+.logo { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 12px; background: #fff; }
+.logo img { display: block; width: 32px; height: 32px; object-fit: contain; }
+.who { flex: 1; min-width: 0; }
+.person { color: var(--foreground-subtle); }
+.number { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 14px; line-height: 20px; color: var(--muted-foreground); white-space: nowrap; }
+.body { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.money { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.amount { font-size: 28px; line-height: 34px; font-weight: 500; letter-spacing: -.01em; white-space: nowrap; }
+.sum { display: flex; align-items: baseline; gap: 12px; }
+.paid .amount, .paid .when .due { color: var(--muted-foreground); }
+.when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 10px; }   /* level with the button */
+.when:has(button) { align-items: center; margin-bottom: 0; }
+.due { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; line-height: 24px; white-space: nowrap; }
+.due.success { color: var(--success); } .due svg { align-self: center; } .due.warning { color: var(--warning); } .due.destructive { color: var(--destructive); }
+.note { color: var(--muted-foreground); text-wrap: pretty; }
+.when .note { font-size: 16px; line-height: 24px; } .when .joined { margin-left: -7px; } .when .extra { flex-basis: 100%; font-size: 15px; }
+.error { color: var(--destructive); }
+.actions { display: flex; gap: 8px; }
+
+/* Main buttons are 44px tall. The quiet ones look slimmer, but can still be pressed in a 44px area. */
+button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px; border: 0; border-radius: 14px; font: 500 16px/22px "Google Sans Flex", system-ui, sans-serif; color: var(--foreground); background: var(--surface-button); box-shadow: var(--bevel); white-space: nowrap; cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease), filter .15s var(--ease), scale .15s var(--ease); }
+button:hover { background: var(--surface-button-hover); }
+button:active { scale: .97; }
+button:disabled { opacity: .5; pointer-events: none; }
+button.ghost { height: 36px; padding: 0 16px; gap: 6px; background: none; box-shadow: none; font-size: 15px; font-weight: 400; color: var(--foreground-subtle); }
+button.ghost::after, button.name::after { content: ""; position: absolute; inset: -4px 0; }
+.end button.ghost { height: 44px; font-size: 16px; }
+button.ghost:hover, button.ghost[aria-expanded=true] { background: var(--accent); color: var(--foreground); }
+button.brand { color: var(--brand-ink); background: var(--gradient-brand); box-shadow: var(--elevation-brand); }
+button.brand:hover, button.danger:hover { filter: brightness(1.06); }
+button.brand:hover { background: var(--gradient-brand); }
+button.danger, button.danger:hover { color: #fff; background: #c93a16; }   /* a deeper red, so white text stays readable */
+button.quiet { padding: 0 12px; color: var(--muted-foreground); }
+button.name { height: auto; padding: 0; border-radius: 6px; font: inherit; text-align: left; white-space: normal; background: none; box-shadow: none; }
+button.name::after { inset: -11px -8px; }
+button.name:hover { background: none; } button.name:hover span { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--input); }
+button.square { width: 36px; padding: 0; } button.square::after { inset: -4px; }
+button.square svg { width: 18px; height: 18px; }
+.head .quiet { margin-right: -8px; } .head .square { margin-right: -8px; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+input { height: 44px; min-width: 0; padding: 0 14px; border: 1px solid var(--input); border-radius: 14px; background: var(--surface); color: var(--foreground); font: inherit; font-size: 16px; outline: none; transition: border-color .15s var(--ease), box-shadow .15s var(--ease); }
+input::placeholder { color: #969ba6; opacity: 1; }
+input:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 16%, transparent); }
+
+.code { display: flex; flex-direction: column; gap: 16px; padding-top: 20px; border-top: 1px solid var(--border); }
+.field { display: flex; flex-direction: column; gap: 8px; }
+label { font-weight: 500; }
+.picture { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.picture button { padding: 0 8px; }
+.picture img { height: 56px; max-width: 100%; border-radius: 12px; background: #fff; }
+.code input { width: 100%; max-width: 210px; font-size: 18px; letter-spacing: .08em; text-transform: uppercase; }
+.end { display: flex; justify-content: flex-end; gap: 8px; }
+.code .end { flex-direction: row-reverse; }   /* next to the box you type in */
+.rename { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+/* While renaming, only the amount stays. The rest keeps its space, so nothing jumps. */
+.card:has(.rename) :is(.grip, .when, .actions, .sum .due) { visibility: hidden; } .card:has(.rename) .code { display: none; }
+.rename input { flex: 1; width: 100%; height: 40px; } .rename button { height: 40px; }
+
+.menu { position: absolute; z-index: 1; top: 64px; right: 12px; scroll-margin: 16px; display: flex; flex-direction: column; min-width: 200px; padding: 6px; border-radius: 18px; background: var(--popover); box-shadow: 0 16px 40px rgba(0,0,0,.4), inset 0 0 0 1px var(--border-strong); }
+.menu button { height: 44px; justify-content: flex-start; gap: 12px; padding: 0 12px; border-radius: 12px; color: var(--foreground); }
+.menu button::after { content: none; }
+.menu button:hover { background: rgba(255,255,255,.07); }
+.menu hr { height: 1px; margin: 6px 12px; border: 0; background: var(--border-strong); }
+.menu button.error { color: var(--destructive); }
+dialog { width: min(420px, calc(100vw - 32px)); margin: auto; padding: 24px; border: 0; border-radius: 24px; color: var(--foreground); background: var(--popover); box-shadow: 0 24px 64px rgba(0,0,0,.55), inset 0 0 0 1px var(--border); }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog form { display: flex; flex-direction: column; gap: 20px; }
+dialog h2 { font-size: 18px; line-height: 26px; }
+dialog input[type=text] { width: 100%; }
+.optional { font-weight: 400; color: var(--muted-foreground); }
+fieldset { min-width: 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choice { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 8px 14px; border-radius: 16px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--border); cursor: pointer; text-align: center; transition: background .15s var(--ease); }
+.choice:hover { background: var(--accent); }
+.choice:has(:checked) { box-shadow: inset 0 0 0 1.5px var(--foreground); }
+.choice:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.choice small { display: block; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--muted-foreground); }
+#empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; min-height: 78vh; text-align: center; }
+#empty h1 { font-size: 24px; line-height: 32px; font-weight: 500; color: var(--foreground); }
+#empty p { max-width: 320px; margin: 8px auto 0; font-size: 16px; line-height: 24px; color: var(--muted-foreground); }
+#empty .hint { max-width: none; text-wrap: balance; margin-top: -8px; font-size: 15px; }
+.starts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: min(400px, 100%); }
+.starts .choice { height: auto; gap: 14px; padding: 24px 8px 20px; border-radius: 20px; font-size: 17px; line-height: 24px; background: var(--card-light), var(--card); box-shadow: var(--card-edge); }
+.starts .choice:hover { filter: brightness(1.25); }
+.starts .logo { width: 56px; height: 56px; border-radius: 16px; } .starts .logo img { width: 44px; height: 44px; }
+
+#billDialog, #addDialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border-radius: 0; box-shadow: none; background: var(--background); overflow: hidden; }
+#billDialog[open], #addDialog[open] { display: flex; flex-direction: column; }
+.billBar { display: flex; align-items: center; gap: 8px; padding: 12px 16px 12px 24px; }
+.billBar h2 { flex: 1; min-width: 0; font-size: 16px; line-height: 22px; }
+.adding { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(320px, 1fr) minmax(0, 1.15fr); }
+#addDialog .billBar { position: absolute; z-index: 1; inset: 0 0 auto; }
+#addForm { width: calc(100% - 48px); max-width: 376px; margin: auto; padding: 72px 24px 24px; gap: 24px; box-sizing: content-box; }
+#addSave { width: 100%; }
+#addCode { width: calc(100% - 48px); max-width: 376px; margin: auto; padding: 72px 24px 24px; box-sizing: content-box; }
+#addCode .code { gap: 24px; padding: 0; border: 0; }
+#addCode .picture { flex-wrap: nowrap; } #addCode .picture img { height: 60px; min-width: 0; object-fit: contain; } #addCode .code input { max-width: none; } #addCode .end .brand { flex: 1; }
+#addCode h3 { margin-bottom: 4px; font-size: 20px; line-height: 28px; font-weight: 500; }
+.numberRow { display: flex; gap: 8px; } .numberRow input[type=text] { flex: 1; }
+.letters { flex: none; display: flex; gap: 2px; height: 44px; padding: 3px; border: 1px solid var(--input); border-radius: 14px; background: var(--surface); }
+.letters label { display: grid; place-items: center; width: 42px; border-radius: 10px; color: var(--muted-foreground); cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease); }
+.letters label:hover { color: var(--foreground); }
+.letters label:has(:checked) { color: var(--foreground); background: var(--surface-button); box-shadow: var(--bevel); }
+.letters label:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 1px; }
+#sample { min-height: 0; display: flex; justify-content: center; padding: 64px 40px 40px; border-left: 1px solid var(--border); background: var(--card-light), var(--card); overflow: hidden; }
+#sample svg { display: block; margin: auto; width: 100%; max-width: 600px; height: auto; max-height: 100%; stroke: none; border-radius: 12px; background: #fff; box-shadow: 0 16px 48px rgba(0,0,0,.45); }
+#sample text { font-family: Arial, Helvetica, sans-serif; }
+#sample .ring { fill: none; stroke: #e5261f; stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 1; animation: ring .7s .25s var(--ease) backwards; }
+@keyframes ring { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+#billView { flex: 1; min-height: 0; overflow: auto hidden; background: #fff; }
+#billFrame { display: block; border: 0; transform-origin: 0 0; }
+
+.skeleton { border-radius: 8px; background: linear-gradient(90deg, var(--accent) 0%, var(--border-strong) 50%, var(--accent) 100%) 0 0 / 200% 100%; animation: shimmer 1.2s linear infinite; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 719px) {
+  main { padding: 20px 16px 24px; gap: 20px; }
+  .top { flex-wrap: wrap; }
+  .card { padding: 16px; gap: 14px; } .split { padding-right: 8px; } main:has(.grip) { padding-left: 28px; } button.grip { width: 28px; }
+  .body { gap: 14px; } .money { flex-basis: 100%; } .when { margin-bottom: 0; }
+  .menu { top: 58px; right: 8px; }
+  .actions { width: 100%; } .actions > *, .actions button.quiet { flex: 1 1 0; height: 44px; } .actions .quiet { padding: 0; }
+  .code input { max-width: none; } .code .end { flex-direction: row; } .code .end > * { flex: 1; }
+  .billBar { padding: 10px 12px 10px 16px; }
+  .card:has(.rename) .actions { display: none; }
+  .rename { flex-wrap: wrap; } .rename input { flex-basis: 100%; }
+  #addDialog .billBar { position: static; }
+  .adding { display: flex; flex-direction: column; gap: 20px; padding: 4px 16px 16px; overflow: auto; }
+  #sample { order: -1; flex: none; padding: 0; border: 0; border-radius: 16px; } #sample svg { max-width: none; border-radius: 0; box-shadow: none; }
+  #addForm, #addCode { width: 100%; max-width: none; margin: 0; padding: 0; } .adding:has(#addCode:not([hidden])) #sample { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } button:active { scale: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header id="header" hidden>
+    <div class="top">
+      <div><h1 id="title">Your bills</h1><div id="total"></div></div>
+      <div class="tools"><button id="add"></button></div>
+    </div>
+  </header>
+  <div id="list"></div>
+  <section id="empty" hidden>
+    <div><h1>Add your first bill</h1><p>Keep track of all your bills in one tap.</p></div>
+    <div class="starts">
+      <button class="choice" data-start="lesco"><span class="logo"><img src="/logos/lesco.png" alt=""></span><span>Electricity<small>LESCO</small></span></button>
+      <button class="choice" data-start="sngpl"><span class="logo"><img src="/logos/sngpl.png" alt=""></span><span>Gas<small>Sui Northern</small></span></button>
+    </div>
+    <p class="hint">Add your bill number once, and see your bill every month.</p>
+  </section>
+  <dialog id="addDialog" aria-labelledby="addTitle">
+    <div class="billBar"><h2 id="addTitle">Add bill</h2><button type="button" class="ghost square" id="addClose" title="Close" aria-label="Close"></button></div>
+    <div class="adding">
+      <form id="addForm" novalidate>
+      <fieldset aria-label="Company">
+        <label class="choice"><input class="sr" type="radio" name="provider" value="lesco" checked><span class="logo"><img src="/logos/lesco.png" alt=""></span><span>Electricity<small>LESCO</small></span></label>
+        <label class="choice"><input class="sr" type="radio" name="provider" value="sngpl"><span class="logo"><img src="/logos/sngpl.png" alt=""></span><span>Gas<small>Sui Northern</small></span></label>
+      </fieldset>
+        <div class="field"><label for="number" id="numberLabel"></label><div class="numberRow"><input type="text" id="number" autocomplete="off" spellcheck="false" aria-describedby="addError"><div class="letters" id="letters" role="radiogroup" aria-label="Letter at the end of the number"><label><input class="sr" type="radio" name="ru" value="U" checked>U</label><label><input class="sr" type="radio" name="ru" value="R">R</label></div></div><p class="error" id="addError" role="alert" hidden></p></div>
+        <button class="brand" id="addSave">Continue</button>
+      </form>
+      <div id="addCode" hidden></div>
+      <figure id="sample"></figure>
+    </div>
+  </dialog>
+  <dialog id="removeDialog" aria-labelledby="removeTitle">
+    <form method="dialog">
+      <div class="field"><h2 id="removeTitle"></h2><p class="note" id="removeText"></p></div>
+      <div class="end"><button class="ghost" value="">Cancel</button><button class="danger" value="remove">Delete</button></div>
+    </form>
+  </dialog>
+  <dialog id="billDialog" aria-labelledby="billTitle">
+    <div class="billBar"><h2 id="billTitle"></h2><p class="error" id="billError" role="alert"></p><button id="billSave"></button><button class="ghost square" id="billClose" title="Close" aria-label="Close"></button></div>
+    <div id="billView"></div>
+  </dialog>
+  <div class="sr" id="say" role="status"></div>
+</main>
+<script>
+const KIND = { lesco: "LESCO", sngpl: "Sui Northern" };
+const MONTHS = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+const ICONS = {  // Lucide
+  trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  download: '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  line: '<path d="M3 12h18"/><path d="m8 8 4-4 4 4"/><path d="m16 16-4 4-4-4"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  grip: '<circle cx="9" cy="5" r="1.6"/><circle cx="15" cy="5" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="19" r="1.6"/><circle cx="15" cy="19" r="1.6"/>',
+  more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+};
+const $ = id => document.getElementById(id);
+let meters = [], drag = null;
+let adding = null;                           // the bill being added, while the add page asks for its code
+const narrow = matchMedia("(max-width: 719px)");   // on a phone the paid switch sits beside View bill, where there is room
+narrow.addEventListener("change", () => meters.forEach(draw));
+
+function icon(name) {
+  const t = document.createElement("template");
+  t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+  return t.content.firstChild;
+}
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter(c => c || c === 0));
+  return node;
+}
+function money(node, text) {                 // a small, soft "Rs" beside the number
+  const [, rs, number] = /^(Rs) (.*)$/.exec(text) || [];
+  node.replaceChildren(...(rs ? [el("span", { className: "rs", textContent: rs }), number] : [text]));
+  return node;
+}
+function iconButton(id, name, word, label, onclick) {
+  const b = el("button", { id, className: "ghost tool", type: "button", title: label, onclick }, icon(name), word);
+  b.setAttribute("aria-label", label);
+  return b;
+}
+async function api(path, body) {
+  let res;
+  try {
+    res = await fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch { throw Object.assign(new Error("The app has stopped. Double-click Bills.command to start it again."), { stopped: true }); }
+  const data = await res.json();
+  if (!res.ok) throw Object.assign(new Error(data.error), { wrongCode: data.wrongCode, unreachable: data.unreachable });
+  return data;
+}
+
+const number = v => Number(String(v).replace(/,/g, ""));
+const rupees = v => "Rs " + Math.round(number(v)).toLocaleString("en-US");
+function monthOf(text) {                     // "DEC 26" or "Dec 2026" -> a date, so months can be compared
+  const m = /^([a-z]{3})\w*\s+(\d{2,4})$/i.exec(text || ""), i = m ? MONTHS.indexOf(m[1].toLowerCase()) : -1;
+  return i < 0 ? null : new Date(+m[2].slice(-2) + 2000, i, 1);
+}
+const monthName = d => d.toLocaleDateString("en-GB", { month: "long" });
+function day(text) {                         // 07-01-2027, 07/01/27, 07 JAN 27, 2027-01-07
+  const t = String(text || "").trim();
+  let m;
+  if (m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t)) return new Date(+m[1], m[2] - 1, +m[3]);
+  if (m = /^(\d{1,2})[-\/ ](\d{2}|[a-z]{3})[-\/ ](\d{2,4})$/i.exec(t)) {
+    const mon = /\d/.test(m[2]) ? m[2] - 1 : MONTHS.indexOf(m[2].toLowerCase());
+    if (mon >= 0) return new Date(+m[3].slice(-2) + 2000, mon, +m[1]);
+  }
+  return null;
+}
+const date = d => d.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+function daysLeft(bill) {
+  const d = day(bill.due), now = new Date();
+  return d ? Math.round((d - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5) : null;
+}
+const known = m => m.bill.amount !== undefined;
+const isPaid = m => m.bill.paid || /^paid$/i.test(m.bill.status || "");
+const overdue = m => !isPaid(m) && daysLeft(m.bill) < 0 && daysLeft(m.bill) !== null;
+const unpaid = list => list.filter(m => !isPaid(m)).reduce((t, m) => t + Math.round(number(payable(m))), 0);
+const payable = m => overdue(m) ? m.bill.late : m.bill.amount;
+
+function latestMonth() {
+  return meters.map(m => monthOf(m.bill.month)).filter(Boolean).sort((a, b) => b - a)[0];
+}
+function dueLabel(m) {                       // the one place a card shows its date
+  const d = day(m.bill.due);
+  return d && [`Due ${date(d)}`, isPaid(m) ? "" : overdue(m) ? "destructive" : daysLeft(m.bill) <= 7 ? "warning" : ""];
+}
+function newBillLikely(m) {                  // gas only: Sui Northern says nothing without a code, LESCO updates by itself
+  if (m.provider !== "sngpl" || !m.bill.file) return false;
+  const due = day(m.bill.due), mine = monthOf(m.bill.month), latest = latestMonth();
+  if (!due || (mine && latest > mine)) return true;
+  return new Date() >= new Date(due.getFullYear(), due.getMonth(), due.getDate() + 17);   // bills come monthly, two weeks before they are due
+}
+function note(m) {                           // one quiet line, only when it adds something
+  const b = m.bill, mine = monthOf(b.month), latest = latestMonth(), parts = [];
+  if (m.error) return [m.error, "note error"];
+  if (m.news) return [m.news, "note"];
+  if (m.noNew) return ["No new bill yet. Try again in a few days.", "note"];
+  if (!known(m)) {
+    if (m.loading) return ["", "note"];
+    if (b.file) return ["View the bill to see the amount.", "note"];
+    return [m.provider === "sngpl" ? "Sui Northern asks for a code to show the bill." : "LESCO didn't send this bill. Open the three dots, then Refresh, to try again.", "note"];
+  }
+  if (overdue(m)) parts.push("late charge included");        // these two finish the sentence "Due 7 January, …"
+  else if (day(b.due) && b.late) parts.push(`then ${rupees(b.late)}`);
+  const joined = parts.length > 0;
+  if (mine && latest && +mine !== +latest) parts.push(`${monthName(mine)} bill`);
+  if (m.stale) parts.push(`${KIND[m.provider]} didn't answer. This is your saved bill.`);
+  return joined ? [parts[0], "note joined", parts.slice(1).join(". ")] : [parts.join(". "), "note"];
+}
+
+function codeForm(m) {
+  const input = el("input", { id: "code-" + m.id, value: m.typed || "", maxLength: 6, autocomplete: "off", spellcheck: false, required: true, oninput: () => m.typed = input.value });
+  input.setAttribute("autocapitalize", "characters");
+  const first = m === adding;
+  const form = el("form", { className: "code" },
+    first && el("div", {}, el("h3", { textContent: "One last step" }), el("p", { className: "note", textContent: `${KIND[m.provider]} asks for a code before it shows your bill.` })),
+    el("div", { className: "field" }, el("label", { htmlFor: input.id, textContent: "Type the code in the picture" }),
+      el("div", { className: "picture" }, el("img", { src: m.captcha.image, alt: "Code from " + KIND[m.provider] }),
+        iconButton("new-" + m.id, "refresh", "New picture", "New picture", () => startCode(m))), input),
+    m.codeError && el("p", { className: "error", role: "alert", textContent: m.codeError }),
+    el("div", { className: "end" },
+      el("button", { type: "button", className: "ghost", textContent: first ? "Later" : "Cancel", disabled: !!m.busy, onclick: () => { if (first) return $("addDialog").close(); m.captcha = null; m.openAfter = m.wantNew = false; draw(m); } }),
+      el("button", { className: "brand", disabled: !!m.busy, textContent: m.busy ? "Checking…" : m.openAfter || m.provider === "sngpl" ? "View bill" : "Get due date" })));
+  form.onsubmit = e => { e.preventDefault(); sendCode(m); };
+  return form;
+}
+function editName(m) { m.editing = true; m.typedName = m.name; draw(m); $("name-" + m.id).select(); }
+function nameButton(m) {                     // click the name to change it
+  const b = el("button", { id: "rename-" + m.id, type: "button", className: "name", title: "Click to rename", onclick: () => editName(m) }, el("span", { textContent: m.name }));
+  b.setAttribute("aria-label", `${m.name}, rename`);
+  return b;
+}
+function nameForm(m) {
+  const input = el("input", { id: "name-" + m.id, value: m.typedName, maxLength: 40, required: !m.line, placeholder: m.line ? "Label, like Home (optional)" : "", oninput: () => m.typedName = input.value });
+  input.setAttribute("aria-label", m.line ? "Label" : "Name");
+  const cancel = () => { m.editing = false; draw(m); ($("rename-" + m.id) || $("more-" + m.id)).focus({ focusVisible: false }); };
+  const form = el("form", { className: "rename" }, input, el("button", { textContent: "Save" }), el("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: cancel }));
+  input.onkeydown = e => { if (e.key === "Escape") cancel(); };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    try { m.name = (await api("/api/rename", { meter: m.id, name: input.value })).name; }
+    catch (err) { m.error = "Couldn't save the name: " + err.message; }
+    m.editing = false; draw(m); ($("rename-" + m.id) || $("more-" + m.id)).focus();
+  };
+  return form;
+}
+
+function grip(m) {                           // the only place a card can be dragged from
+  const b = el("button", { id: "grip-" + m.id, type: "button", className: "grip", title: "Drag to reorder" }, icon("grip"));
+  b.setAttribute("aria-label", `Move ${m.line ? `separator ${m.name}` : `${m.name} ${m.reference}`}. Drag, or press the up and down arrows.`);
+  return b;
+}
+function menu(m) {
+  const item = (name, label, onclick, cls = "") => el("button", { type: "button", className: "ghost " + cls, onclick: () => { m.menu = false; draw(m); $("more-" + m.id).focus(); onclick(); } }, icon(name), label);
+  if (m.line) return el("div", { className: "menu" },
+    item("edit", m.name ? "Rename" : "Add label", () => editName(m)), el("hr"),
+    item("trash", "Delete separator", () => removeLine(m), "error"));
+  const above = meters[meters.indexOf(m) - 1];
+  return el("div", { className: "menu" },
+    m.provider === "lesco" && item("refresh", "Refresh", () => refresh(m)),      // gas has nothing to refresh without a code
+    item("copy", "Copy number", () => copy(m)),
+    item("external", "Open website", () => window.open(m.site, "_blank", "noopener,noreferrer")),
+    !(above && above.line) && item("line", "Add separator above", () => addLine(m)),
+    el("hr"),
+    item("trash", "Delete", () => askRemove(m), "error"));
+}
+
+function viewBill(m) {                      // the one main button, same place on every card
+  return el("button", { id: "view-" + m.id, className: isPaid(m) ? "" : "brand", disabled: !!m.busy, textContent: m.busy && m.openAfter ? "Getting code…" : "View bill",
+    onclick: () => { if (m.bill.file) openBill(m); else { m.openAfter = true; startCode(m); } } });
+}
+function openBill(m) {
+  const month = monthOf(m.bill.month), kind = m.provider === "sngpl" ? "Gas Bill" : "Electricity Bill";
+  $("billTitle").textContent = [month && monthName(month), kind].filter(Boolean).join(" ");
+  $("billError").textContent = "";
+  $("billSave").onclick = () => saveBill(m, [month && `${monthName(month)} ${month.getFullYear()}`, kind, m.reference.replace(/\D/g, "")].filter(Boolean).join(" ") + ".pdf");
+  const frame = el("iframe", { id: "billFrame", title: "Bill", src: m.bill.file });   // a fresh frame each time
+  frame.dataset.width = m.provider === "lesco" ? 1120 : 860;   // how wide each company draws its bill
+  $("billView").replaceChildren(frame);
+  $("billDialog").showModal();
+  fitBill();
+}
+async function saveBill(m, name) {
+  const b = $("billSave");
+  b.disabled = true; b.lastChild.textContent = "Preparing…"; $("billError").textContent = "";
+  try {
+    const res = await fetch("/api/pdf/" + m.id);
+    if (!res.ok) throw new Error((await res.json()).error);
+    const url = URL.createObjectURL(await res.blob());
+    el("a", { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { $("billError").textContent = e instanceof TypeError ? "The app has stopped. Double-click Bills.command to start it again." : e.message; }
+  b.disabled = false; b.lastChild.textContent = "Download";
+}
+function fitBill() {                         // shrink the bill to fit, but not past reading size
+  if (!$("billDialog").open) return;
+  const view = $("billView"), frame = $("billFrame"), width = +frame.dataset.width;
+  const scale = Math.max(.6, Math.min(1, view.clientWidth / width));
+  frame.style.transform = `scale(${scale})`;
+  frame.style.width = Math.max(width, view.clientWidth / scale) + "px";
+  frame.style.height = view.clientHeight / scale + "px";
+  view.style.overflowX = width * scale > view.clientWidth + 1 ? "auto" : "hidden";
+}
+
+function moreButton(m) {
+  const more = el("button", { id: "more-" + m.id, type: "button", className: "ghost square", title: "More", onclick: e => { e.stopPropagation(); const open = !m.menu; closeMenus(); m.menu = open; draw(m); if (open) m.node.querySelector(".menu").scrollIntoView({ block: "nearest" }); } }, icon("more"));
+  more.setAttribute("aria-label", m.line ? `More for separator ${m.name}` : `More for ${m.name} ${m.reference}`);
+  more.setAttribute("aria-expanded", !!m.menu);
+  return more;
+}
+function lineRow(m) {                        // a separator: everything below it, up to the next one, is one home
+  return el("section", { className: "split" },
+    meters.length > 1 && grip(m),
+    m.editing ? nameForm(m) : m.name && el("h2", {}, nameButton(m)),
+    !m.editing && el("div", { id: "owed-" + m.id, className: "owed" }),
+    !m.editing && moreButton(m),
+    m.error && el("p", { className: "error", textContent: m.error }),
+    m.menu && menu(m));
+}
+function drawOwed() {                        // what each home still owes
+  meters.forEach((m, i) => {
+    const node = m.line && $("owed-" + m.id);
+    if (!node) return;
+    const next = meters.findIndex((o, j) => j > i && o.line), home = meters.slice(i + 1, next < 0 ? undefined : next).filter(known);
+    const done = home.length > 0 && home.every(isPaid);
+    node.textContent = done ? "All paid" : home.length ? rupees(unpaid(home)) : "";
+    node.classList.toggle("done", done);
+  });
+}
+function draw(m) {
+  if (!m.node.isConnected) return;           // removed while something was loading
+  if (drag && drag.on) { drag.redraw.add(m); return; }   // don't swap a card out while it is being moved
+  const focusedId = m.node.contains(document.activeElement) && document.activeElement.id;
+  if (m.line) {
+    const row = lineRow(m);
+    m.node.replaceWith(row); m.node = row;
+    if (focusedId && $(focusedId)) $(focusedId).focus();
+    drawOwed();
+    return;
+  }
+  const b = m.bill, gas = m.provider === "sngpl", due = known(m) && dueLabel(m), [text, cls, extra] = note(m);
+  const paidSwitch = known(m) && (b.paid || !isPaid(m)) && el("button", { id: "paid-" + m.id, type: "button", className: "ghost quiet", onclick: () => markPaid(m) }, icon(b.paid ? "undo" : "check"), b.paid ? "Mark as unpaid" : "Mark as paid");
+  const askDue = !gas && known(m) && !b.due && !isPaid(m) && !m.captcha;
+  const askNew = newBillLikely(m) && !m.captcha && !m.noNew;
+  const card = el("section", { className: `card${isPaid(m) ? " paid" : ""}` },
+    meters.length > 1 && grip(m),
+    el("div", { className: "head" },                                        // whose bill
+      el("div", { className: "logo" }, el("img", { src: `/logos/${m.provider}.png`, alt: KIND[m.provider] })),
+      m.editing ? nameForm(m) : el("div", { className: "who" }, el("h2", {}, nameButton(m)),
+        el("div", { className: "number" }, m.bill.person && el("span", { className: "person", textContent: m.bill.person }), el("span", { textContent: m.copied ? "Number copied" : m.reference }))),
+      !m.editing && !narrow.matches && paidSwitch,
+      !m.editing && moreButton(m)),
+    el("div", { className: "body" },
+      el("div", { className: "money" },                                     // how much, and by when
+        known(m) ? el("div", { className: "sum" }, money(el("div", { className: "amount" }), rupees(payable(m))), isPaid(m) && el("div", { className: "due success" }, icon("check"), "Paid"))
+          : m.loading ? el("div", { className: "skeleton", style: "width:120px;height:34px" }) : null,
+        (due || askDue || askNew || text) && el("div", { className: "when" },
+          due && el("div", { className: "due " + due[1] }, due[0] + (/joined/.test(cls) ? "," : "")),
+          askDue && el("button", { id: "ask-" + m.id, type: "button", disabled: !!m.busy, onclick: () => { m.openAfter = false; startCode(m); } }, m.busy && !m.openAfter ? "Getting code…" : "Get due date"),
+          askNew && el("button", { id: "new-bill-" + m.id, type: "button", disabled: !!m.busy, onclick: () => { m.wantNew = true; m.openAfter = true; startCode(m); } }, icon("refresh"), "Get new bill"),
+          text && el("p", { className: cls, textContent: text }),
+          extra && el("p", { className: "note extra", textContent: extra }))),
+      !m.captcha && el("div", { className: "actions" },                     // what to do
+        narrow.matches && paidSwitch,
+        viewBill(m))),
+    m.menu && menu(m),
+    m.captcha && m !== adding && codeForm(m));
+  m.node.replaceWith(card);
+  m.node = card;
+  if (m === adding) drawAdding();
+  if (focusedId && $(focusedId)) $(focusedId).focus();
+  drawHeader();
+}
+function closeMenus() {
+  meters.filter(m => m.menu).forEach(m => { m.menu = false; draw(m); });
+}
+
+function drawHeader() {
+  const all = meters.filter(m => !m.line), have = all.filter(known), latest = latestMonth();
+  $("header").hidden = $("list").hidden = !all.length;
+  $("empty").hidden = !!all.length;
+  $("title").textContent = latest ? `${monthName(latest)} Bill` : "Your bills";
+  money($("total"), rupees(unpaid(have)));
+  $("total").hidden = !have.length;
+  const done = have.length === all.length && have.length > 0 && have.every(isPaid);
+  if (done) $("total").textContent = "All paid";
+  $("total").classList.toggle("done", done);
+  drawOwed();
+}
+
+/* Drawn sample bills with made-up numbers, laid out like the real ones. All but the number to copy is faded back. */
+function sampleBill(gas) {
+  const box = (x, y, w, h, fill, rx = 8, more = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" ${more}/>`;
+  const text = (x, y, size, words, fill = "#3c4650", weight = 700) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}">${words}</text>`;
+  const bar = (x, y, w, h = 8) => box(x, y, w, h, "#d9dfe5", h / 2);
+  const item = (x, y, words, w) => text(x, y, 10, words) + bar(x, y + 10, w);
+  const card = (x, y, w, h, color, title, n) => {          // a colored heading over n evenly spaced rows
+    const step = (h - 34) / (n || 1);
+    return box(x, y, w, h, color) + `<path fill="#fff" d="M${x + 1} ${y + 26}H${x + w - 1}V${y + h - 8}a7 7 0 0 1-7 7H${x + 8}a7 7 0 0 1-7-7Z"/>` + text(x + 16, y + 17.5, 11, title, "#fff")
+      + Array.from({ length: n }, (_, i) => bar(x + 16, y + 26 + step * (i + .5) + 1, w * [.34, .26, .4, .3][i % 4]) + bar(x + w - 16 - [52, 40, 46][i % 3], y + 26 + step * (i + .5) + 1, [52, 40, 46][i % 3])
+        + (i ? box(x + 16, y + 30 + step * i, w - 32, 1, "#e8ecf0", 0) : "")).join("");
+  };
+  const code = (x, y, size) => {                           // looks like a QR code, but holds nothing
+    const u = size / 21, eye = (a, b) => box(x + a * u, y + b * u, 7 * u, 7 * u, "#8c97a3", 2) + box(x + (a + 1) * u, y + (b + 1) * u, 5 * u, 5 * u, "#fff", 1) + box(x + (a + 2) * u, y + (b + 2) * u, 3 * u, 3 * u, "#8c97a3", 1);
+    let dots = "";
+    for (let a = 0; a < 21; a++) for (let b = 0; b < 21; b++) {
+      if ((a < 8 && b < 8) || (a > 12 && b < 8) || (a < 8 && b > 12)) continue;
+      if ((a * 7 + b * 13 + a * b * 3) % 5 < 2) dots += `M${(x + a * u).toFixed(1)} ${(y + b * u).toFixed(1)}h${u.toFixed(1)}v${u.toFixed(1)}h-${u.toFixed(1)}z`;
+    }
+    return `<path fill="#8c97a3" d="${dots}"/>` + eye(0, 0) + eye(14, 0) + eye(0, 14);
+  };
+  const ring = (cx, cy, rx, ry) => `<path class="ring" pathLength="1" transform="rotate(-2 ${cx} ${cy})" d="M${cx - rx * .5} ${cy - ry * .9}C${cx + rx * .7} ${cy - ry * 1.35} ${cx + rx * 1.15} ${cy - ry * .5} ${cx + rx} ${cy + ry * .15}C${cx + rx * .8} ${cy + ry * 1.2} ${cx - rx * .5} ${cy + ry * 1.25} ${cx - rx * .9} ${cy + ry * .45}C${cx - rx * 1.2} ${cy - ry * .3} ${cx - rx * .7} ${cy - ry} ${cx - rx * .2} ${cy - ry * 1.05}"/>`;
+  const logo = `<image href="/logos/${gas ? "sngpl" : "lesco"}.png" x="28" y="22" width="46" height="46"/>`;
+  const blue = "#4a9fe0", teal = "#4f9188", green = "#5fae59";
+  const [back, front] = gas ? [
+    text(88, 52, 20, "Sui Northern Gas", "#222b33") + box(28, 82, 544, 3, teal, 1.5)
+      + box(28, 102, 270, 148, "#f1f7fa") + item(46, 130, "Name", 120) + item(46, 170, "Address", 190) + bar(46, 196, 150) + bar(46, 226, 96) + bar(214, 226, 66)
+      + box(314, 180, 122, 70, "#f6d3d3") + item(330, 206, "Payable", 62) + box(450, 180, 122, 70, "#f1f7fa") + item(466, 206, "Due Date", 74)
+      + card(28, 266, 270, 138, teal, "Meter Reading", 4) + card(314, 266, 258, 242, green, "Current Charges", 8)
+      + card(28, 420, 270, 326, green, "Payment History", 11) + card(314, 524, 258, 222, "#e69a41", "Tariff", 7),
+    text(330, 138, 14, "Account ID", "#222b33") + text(415, 138, 19, "12345678901", "#111") + ring(434, 132, 116, 30),
+  ] : [
+    text(88, 43, 17, "LAHORE ELECTRIC SUPPLY COMPANY", "#23713d") + text(88, 62, 11, "ELECTRICITY CONSUMER BILL", "#3c4650")
+      + card(28, 88, 376, 180, blue, "CONSUMER DETAIL", 0) + item(274, 146, "TRANSFORMER", 92) + item(46, 222, "CONSUMER ID", 70) + item(274, 222, "FEEDER CODE", 108) + bar(46, 248, 168)
+      + box(418, 88, 154, 180, "#e6f1f8") + item(436, 118, "BILL MONTH", 72) + item(436, 172, "DUE DATE", 84) + item(436, 226, "AMOUNT", 60)
+      + card(28, 284, 376, 112, blue, "METER INFO", 3) + box(418, 284, 154, 112, "#edf1f4") + box(446, 306, 98, 68, "#c9d1d9", 10) + box(460, 318, 70, 22, "#fff", 4) + text(468, 334, 13, "00000", "#8c97a3") + bar(478, 352, 34, 6)
+      + card(28, 412, 376, 160, blue, "BILL CHARGES", 5) + box(418, 412, 154, 160, "#edf1f4") + code(442, 439, 106)
+      + card(28, 588, 544, 158, blue, "BILL HISTORY", 5),
+    text(46, 146, 10, "REFERENCE NO", "#222b33") + text(46, 168, 18, "12 34567 8901234 U", "#111") + ring(131, 158, 108, 37),
+  ];
+  const view = !narrow.matches ? "0 0 600 774" : gas ? "296 84 300 142" : "12 84 336 159";   // a phone shows just the part with the number
+  return `<svg viewBox="${view}" role="img" aria-label="Sample ${gas ? "Sui Northern" : "LESCO"} bill. The ${gas ? "account ID is at the top right" : "reference number is at the top left"}.">${logo}<g opacity=".62">${back}</g>${front}</svg>`;
+}
+function drawSample() { $("sample").innerHTML = sampleBill($("addForm").provider.value === "sngpl"); }
+narrow.addEventListener("change", drawSample);
+function syncAddForm() {
+  const gas = $("addForm").provider.value === "sngpl";
+  $("numberLabel").textContent = gas ? "Account ID" : "Reference number";
+  $("number").placeholder = gas ? "11 digits" : "14 digits";
+  $("letters").hidden = gas;
+  $("number").oninput(); addError(""); drawSample();
+}
+function addError(text) { $("addError").textContent = text; $("addError").hidden = !text; }
+function openAdd(kind) {                     // from the first screen the company is already chosen, so go straight to the number
+  const f = $("addForm"); f.reset();
+  if (kind) f.provider.value = kind;
+  f.querySelector("fieldset").hidden = !!kind;
+  $("addTitle").textContent = kind ? `Add ${kind === "sngpl" ? "gas" : "electricity"} bill` : "Add bill";
+  drawAdding(); syncAddForm(); $("addDialog").showModal();
+  if (kind) $("number").focus(); else f.querySelector("[name=provider]:checked").focus({ focusVisible: false });
+}
+function drawAdding() {                      // the add page: first the number, then the code
+  const code = adding && adding.captcha;
+  $("addForm").hidden = !!code; $("addCode").hidden = !code;
+  $("addCode").replaceChildren(...(code ? [codeForm(adding)] : []));
+  $("addSave").disabled = !!adding; $("addSave").textContent = adding ? "Getting your bill…" : "Continue";
+}
+async function saveAdd(e) {                  // number, then code, then the bill itself; closing the bill leaves it in the list
+  e.preventDefault();
+  const f = $("addForm");
+  $("addSave").disabled = true; addError("");
+  let m;
+  try { m = await api("/api/add", { provider: f.provider.value, number: $("number").value + (f.provider.value === "lesco" ? f.ru.value : ""), name: "" }); }
+  catch (err) { addError(err.message); $("addSave").disabled = false; $("number").focus(); return; }
+  show(m); meters.push(m); meters.forEach(draw); $("say").textContent = `${m.name} added`;
+  if (m.bill.file) { $("addDialog").close(); load(m); openBill(m); return; }     // added before, so its bill is still saved
+  adding = m; m.openAfter = true; startCode(m);
+}
+function doneAdding() {                      // the bill stays in the list, whether or not the code was typed
+  const m = adding;
+  if (!m) return;
+  adding = null; m.openAfter = false;
+  if (!m.busy) { m.captcha = null; draw(m); if (!known(m) && !m.error) load(m); }
+  m.node.scrollIntoView({ block: "nearest" });
+}
+async function wrongNumber(m, text) {        // the company doesn't know this number: take it back out, so it can be corrected
+  adding = null; m.captcha = null;
+  await api("/api/remove", { meter: m.id }).catch(() => {});
+  meters = meters.filter(o => o !== m); m.node.remove(); meters.forEach(draw); drawHeader(); drawAdding();
+  addError(text); $("number").focus();
+}
+function askRemove(m) {
+  const d = $("removeDialog");
+  $("removeTitle").textContent = `Delete ${m.name}?`;
+  $("removeText").textContent = `${KIND[m.provider]} ${m.reference}. You can add it again any time.`;
+  d.returnValue = "";
+  d.onclose = async () => {
+    if (d.returnValue !== "remove") return;
+    try { await api("/api/remove", { meter: m.id }); }
+    catch (e) { m.error = "Couldn't delete this bill: " + e.message; draw(m); return; }
+    meters = meters.filter(o => o !== m); m.node.remove(); meters.forEach(draw); drawHeader(); $("say").textContent = `${m.name} deleted`;
+  };
+  d.showModal();
+}
+async function addLine(m) {
+  let line;
+  try { line = await api("/api/line", { meters: meters.map(o => o.id), above: m.id }); }
+  catch (e) { m.error = "Couldn't add the separator: " + e.message; draw(m); return; }
+  show(line); meters.splice(meters.indexOf(m), 0, line);
+  meters.forEach((o, i) => { o.place = i; $("list").append(o.node); });
+  $("say").textContent = "Separator added"; draw(line); drawHeader(); editName(line);
+}
+async function removeLine(m) {
+  try { await api("/api/remove", { meter: m.id }); }
+  catch (e) { m.error = "Couldn't delete the separator: " + e.message; draw(m); return; }
+  meters = meters.filter(o => o !== m); m.node.remove(); meters.forEach(draw); drawHeader(); $("say").textContent = "Separator deleted";
+}
+function show(m) { m.node = el("section"); $("list").append(m.node); }
+
+async function load(m, ask) {                // shows the saved bill; the app asks LESCO only when a new one is likely, or on Refresh
+  m.loading = true; m.error = null; m.noNew = false; draw(m);
+  try { m.bill = await api("/api/bill/" + m.id + (ask ? "?refresh" : "")); m.stale = false; }
+  catch (e) {
+    if (known(m) && !e.stopped) m.stale = !!ask;           // keep the saved bill, and only mention it to someone who pressed Refresh
+    else m.error = e.unreachable ? `${KIND[m.provider]} isn't responding. Try again in a few minutes.` : e.message;
+  }
+  m.loading = false; draw(m);
+}
+async function refresh(m) {
+  if (m.loading || m.busy) return;
+  m.news = `Checking ${KIND[m.provider]}…`;
+  await load(m, true);
+  m.news = m.error || m.stale ? null : "Up to date"; draw(m);
+  if (m.news) { $("say").textContent = `${m.name} is up to date`; setTimeout(() => { m.news = null; draw(m); }, 3000); }
+}
+async function startCode(m, problem) {
+  const first = m === adding;
+  meters.filter(o => o !== m && o.captcha).forEach(o => { o.captcha = null; draw(o); });   // one code at a time
+  m.busy = true; m.error = null; m.codeError = problem || null; m.typed = ""; draw(m);
+  try { m.captcha = await api("/api/captcha", { meter: m.id }); }
+  catch (e) {
+    m.captcha = null; m.error = e.unreachable ? `${KIND[m.provider]} isn't responding. Try again in a few minutes.` : e.message;
+    if (first && m === adding && !e.unreachable && !e.stopped && !problem) return wrongNumber(m, `${KIND[m.provider]} has no bill for this number. Check it, or try again in a few minutes.`);
+  }
+  m.busy = false;
+  if (first && m !== adding) { m.captcha = null; draw(m); if (!known(m) && !m.error) load(m); return; }   // the add page was closed meanwhile
+  if (first && m.error) $("addDialog").close();
+  draw(m);
+  if (m.captcha) $("code-" + m.id).focus();
+}
+async function sendCode(m) {
+  m.busy = true; m.codeError = null; draw(m);
+  const before = m.bill.due;
+  try {
+    m.bill = await api("/api/answer", { id: m.captcha.id, code: m.typed });
+    m.captcha = null; m.stale = false; $("say").textContent = `${m.name} updated`;
+    m.noNew = !!m.wantNew && m.bill.due === before;
+    if (m === adding) { adding = null; $("addDialog").close(); }
+    if (m.openAfter && m.bill.file && !m.noNew) openBill(m);
+    if (!m.bill.file) m.error = "The due date is saved, but the bill couldn't be opened here. Use More, then Open website, to see it.";
+    m.openAfter = m.wantNew = false;
+  } catch (e) {
+    if (e.wrongCode) return startCode(m, "That code didn't match. Try this one.");
+    if (m === adding && m.provider === "sngpl" && !e.unreachable && !e.stopped) return wrongNumber(m, "Sui Northern couldn't show a bill for this number: " + e.message);
+    m.captcha = null; m.error = e.stopped ? e.message : "Couldn't get the bill: " + e.message;
+    if (m === adding) { adding = null; $("addDialog").close(); }
+  }
+  m.busy = false; draw(m);
+}
+async function markPaid(m) {
+  try { m.bill = await api("/api/paid", { meter: m.id, paid: !m.bill.paid }); m.error = null; $("say").textContent = `${m.name} marked as ${m.bill.paid ? "paid" : "unpaid"}`; }
+  catch (e) { m.error = "Couldn't save that: " + e.message; }
+  draw(m);
+}
+async function copy(m) {
+  try { await navigator.clipboard.writeText(m.reference.replace(/\D/g, "")); }
+  catch { m.error = "Couldn't copy the number."; draw(m); return; }
+  m.copied = true; draw(m); $("say").textContent = "Number copied";
+  setTimeout(() => { m.copied = false; draw(m); }, 1500);
+}
+async function loadAll() {
+  await Promise.all(meters.filter(m => !m.line && !m.busy && !m.captcha).map(m => load(m)));
+  sortBills();
+}
+function inOrder() {                         // the order you dragged them into, else soonest due first and paid last
+  if (meters.some(m => m.place != null)) return [...meters].sort((a, b) => (a.place ?? 1e9) - (b.place ?? 1e9));
+  const rank = m => isPaid(m) ? 9e15 : +(day(m.bill.due) || 8e15);
+  return [...meters].sort((a, b) => rank(a) - rank(b));
+}
+function sortBills() {
+  if (drag || meters.some(m => m.captcha || m.busy || m.editing || m.menu)) return;
+  const sorted = inOrder();
+  if (sorted.every((m, i) => m === meters[i])) return;
+  const focused = document.activeElement.id;
+  meters = sorted; meters.forEach(m => $("list").append(m.node));
+  if (focused && $(focused)) $(focused).focus();
+}
+$("billSave").append(icon("download"), el("span", { textContent: "Download" }));
+$("billClose").append(icon("close"));
+$("billClose").onclick = () => $("billDialog").close();
+$("billDialog").onclose = () => { if (!$("billDialog").open) $("billView").replaceChildren(); };
+window.addEventListener("resize", fitBill);
+$("add").append(icon("plus"), "Add bill");
+$("add").onclick = () => openAdd();
+document.querySelectorAll("[data-start]").forEach(b => b.onclick = () => openAdd(b.dataset.start));
+$("addClose").append(icon("close"));
+$("number").oninput = () => {               // spaces, dashes and the letter can be typed or not: the box tidies them to match the bill
+  const f = $("addForm"), box = $("number"), lesco = f.provider.value === "lesco";
+  const letter = lesco && box.value.match(/([UR])\s*$/i);
+  if (letter) f.ru.value = letter[1].toUpperCase();
+  const tidy = t => { const d = t.replace(/\D/g, "").slice(0, lesco ? 14 : 11); return lesco ? [d.slice(0, 2), d.slice(2, 7), d.slice(7)].filter(Boolean).join(" ") : d; };
+  const before = tidy(box.value.slice(0, box.selectionStart)).length, text = tidy(box.value);
+  if (text === box.value) return;
+  box.value = text; box.setSelectionRange(before, before);      // keep the cursor where the person was typing
+};
+$("addDialog").onclose = doneAdding;
+$("addClose").onclick = () => $("addDialog").close();
+$("addForm").onsubmit = saveAdd;
+document.querySelectorAll("[name=provider]").forEach(r => r.onchange = syncAddForm);
+
+// Drag a card by its grip to reorder, with a mouse or a finger. On a keyboard: the up and down arrows on the grip.
+function setOrder(list, moved) {
+  const focused = document.activeElement.id;
+  meters = list; meters.forEach((m, i) => { m.place = i; $("list").append(m.node); });
+  if (focused && $(focused)) $(focused).focus({ preventScroll: true });
+  drawHeader();
+  $("say").textContent = `${moved.name || "Separator"} moved to ${meters.indexOf(moved) + 1} of ${meters.length}`;
+  api("/api/order", { meters: meters.map(m => m.id) }).catch(e => { moved.error = "Couldn't save the order: " + e.message; draw(moved); });
+}
+function startDrag() {
+  closeMenus();
+  drag.on = true; drag.redraw = new Set(); drag.from = drag.to = meters.indexOf(drag.m);
+  drag.boxes = meters.map(m => { const r = m.node.getBoundingClientRect(); return { top: r.top + scrollY, height: r.height }; });
+  drag.gap = parseFloat(getComputedStyle($("list")).rowGap);
+  drag.step = drag.boxes[drag.from].height + drag.gap;
+  drag.m.node.classList.add("dragging"); document.body.classList.add("moving");
+  getSelection().removeAllRanges();
+  (function nearEdge() {                                // scroll when held near the top or bottom
+    if (!drag || !drag.on || drag.done) return;
+    const by = drag.y < 70 ? -8 : drag.y > innerHeight - 70 ? 8 : 0;
+    if (by) { scrollBy(0, by); moveDrag(); }
+    requestAnimationFrame(nearEdge);
+  })();
+}
+function moveDrag() {
+  const { boxes, from } = drag, me = boxes[from], last = boxes[boxes.length - 1];
+  const by = Math.max(boxes[0].top - me.top - 12, Math.min(last.top + last.height - me.top - me.height + 12, drag.y + scrollY - drag.startY));
+  drag.to = from;
+  meters.forEach((m, i) => {
+    if (i === from) { m.node.style.transform = `translateY(${by}px)`; return; }
+    const middle = boxes[i].top + boxes[i].height / 2;
+    const up = i > from && me.top + me.height + by > middle, down = i < from && me.top + by < middle;
+    if (up) drag.to++; if (down) drag.to--;
+    m.node.style.transform = up ? `translateY(${-drag.step}px)` : down ? `translateY(${drag.step}px)` : "";
+  });
+}
+function endDrag(keep) {
+  if (!drag) return;
+  if (!drag.on) { drag = null; return; }
+  if (drag.done) return;
+  drag.done = true;
+  const { m, from, boxes, redraw, gap } = drag, to = keep ? drag.to : from;
+  if (!keep) meters.forEach(o => { if (o !== m) o.node.style.transform = ""; });
+  const settle = to > from ? boxes.slice(from + 1, to + 1).reduce((t, b) => t + b.height + gap, 0) : -boxes.slice(to, from).reduce((t, b) => t + b.height + gap, 0);
+  m.node.classList.add("settling"); m.node.style.transform = `translateY(${settle}px)`;
+  setTimeout(() => {
+    document.body.classList.remove("moving");
+    meters.forEach(o => { o.node.style.transform = ""; }); m.node.classList.remove("dragging", "settling");
+    drag = null;
+    if (to !== from) { const list = [...meters]; list.splice(to, 0, list.splice(from, 1)[0]); setOrder(list, m); }
+    redraw.forEach(draw);
+  }, 180);
+}
+$("list").addEventListener("pointerdown", e => {
+  const m = meters.find(o => o.node.contains(e.target));
+  if (drag || !m || meters.length < 2 || !e.isPrimary || e.button || !e.target.closest(".grip")) return;
+  drag = { m, x: e.clientX, y: e.clientY, startY: e.clientY + scrollY };
+});
+addEventListener("pointermove", e => {
+  if (!drag || drag.done || !e.isPrimary) return;
+  const far = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3;
+  if (!drag.on) {
+    if (!far) return;
+    startDrag();
+  }
+  drag.y = e.clientY; moveDrag();
+});
+addEventListener("pointerup", () => {
+  if (drag && drag.on) {                                // letting go must not press the button underneath
+    const stop = e => { e.stopPropagation(); e.preventDefault(); };
+    addEventListener("click", stop, { capture: true, once: true });
+    setTimeout(() => removeEventListener("click", stop, { capture: true }), 50);
+  }
+  endDrag(true);
+});
+addEventListener("pointercancel", () => endDrag(false));
+addEventListener("blur", () => endDrag(false));
+$("list").addEventListener("contextmenu", e => { if (e.target.closest(".grip")) e.preventDefault(); });
+$("list").addEventListener("dragstart", e => e.preventDefault());
+$("list").addEventListener("keydown", e => {
+  const by = { ArrowUp: -1, ArrowDown: 1 }[e.key], from = meters.findIndex(m => m.node.contains(e.target));
+  if (!by || drag || !e.target.closest(".grip")) return;
+  e.preventDefault();                                   // the page should not scroll
+  if (!meters[from + by]) return;
+  const list = [...meters], m = list.splice(from, 1)[0];
+  list.splice(from + by, 0, m); setOrder(list, m); m.node.scrollIntoView({ block: "nearest" });
+});
+document.addEventListener("click", e => { if (!e.target.closest(".menu")) closeMenus(); });
+let pressed = null;                          // so dragging over text and letting go outside doesn't count as clicking outside
+document.addEventListener("pointerdown", e => pressed = e.target, true);
+document.addEventListener("click", e => {    // clicking outside closes renaming and the code box; a half-typed code stays
+  const inside = (m, box) => [e.target, pressed].some(t => t && m.node.contains(t) && t.closest(box));
+  meters.forEach(m => {
+    const name = m.editing && !inside(m, ".rename"), code = m.captcha && m !== adding && !m.busy && !m.typed && !inside(m, ".code");
+    if (name) m.editing = false;
+    if (code) { m.captcha = null; m.openAfter = m.wantNew = false; }
+    if (name || code) draw(m);
+  });
+}, true);
+$("removeDialog").onclick = e => {
+  const b = $("removeDialog").getBoundingClientRect();
+  if (e.target === $("removeDialog") && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) $("removeDialog").close("");
+};
+document.addEventListener("keydown", e => {
+  const open = meters.find(m => m.menu);
+  if (e.key === "Escape") endDrag(false);
+  if (e.key === "Escape" && open) { closeMenus(); $("more-" + open.id).focus(); }
+});
+(async () => {
+  try { meters = await api("/api/meters"); }
+  catch (e) { $("list").append(el("p", { className: "error", textContent: e.message })); return; }
+  meters = inOrder(); meters.forEach(show); meters.filter(m => m.line).forEach(draw);
+  drawHeader();
+  loadAll();
+})();
+setInterval(() => fetch("/api/ping").catch(() => {}), 30000);
+</script>
+</body>
+</html>

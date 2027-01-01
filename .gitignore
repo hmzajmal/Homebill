@@ -1,0 +1,8 @@
+# Personal: your bill numbers, and the bills themselves
+meters.json
+meters.tmp
+saved/
+
+__pycache__/
+.DS_Store
+.claude/
