@@ -1,1 +1,1 @@
-{ "regions": ["dxb1"], "functions": { "api/reach.py": { "maxDuration": 50 } } }
+{ "framework": null, "regions": ["dxb1"] }
